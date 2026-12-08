@@ -7,12 +7,15 @@
 #include <utility>
 
 #include "agent.h"
+#include "edr_handle.h"
+#include "field_traits.h"
 #include "file_source.h"
 #include "os_source.h"
 
 namespace {
 struct Options {
     std::string path;
+    std::string out;
     bool quiet = false;
     bool file = false;
 };
@@ -28,6 +31,15 @@ static bool ParseOptions(const int argc, char** argv, Options* out) {
 
         if (arg == "--quiet") {
             options.quiet = true;
+        } else if (arg == "--out") {
+            if (i + 1 >= argc || !options.out.empty())
+                return false;
+
+            const std::string_view path = argv[++i];
+            if (path.empty() || path.front() == '-')
+                return false;
+
+            options.out = path;
         } else if (arg == "--file") {
             if (i + 1 >= argc || !options.path.empty())
                 return false;
@@ -65,13 +77,21 @@ int main(const int argc, char** argv) {
             "\n"
             "Опции:\n"
             "  --quiet           выводить только детекты\n"
+            "  --out <файл>      дополнительно записывать детекты в файл\n"
             "\n"
             "Пример:\n"
             "  nano-edr --quiet --file scenarios/phishing_macro.log\n");
         return 2;
     }
     try {
-        nano_edr::Agent agent(options.quiet);
+        nano_edr::EdrHandle edr(options.path);
+        const std::string text = edr.Config("dedup_period_ms", "10000");
+        uint64_t dedup_period_ms = 0;
+        if (!nano_edr::FieldTraits<uint64_t>::Parse(text, &dedup_period_ms)) {
+            std::print(stderr, "[WARN] dedup_period_ms не разбирается: {}\n", text);
+            dedup_period_ms = 10000;
+        }
+        nano_edr::Agent agent(options.quiet, dedup_period_ms);
 
         std::unique_ptr<nano_edr::IEventSource> source;
         if (options.file) {
@@ -79,7 +99,16 @@ int main(const int argc, char** argv) {
         } else {
             source = std::make_unique<nano_edr::OsSource>(options.path);
         }
+        nano_edr::FanOutSink targets;
+        targets.Add(nano_edr::ConsoleSink());
+        if (!options.out.empty())
+            targets.Add(nano_edr::FileSink(options.out));
+        targets.Add(nano_edr::EdrSink(&edr));
+        agent.Subscribe(std::move(targets));
+
         source->Run(&agent);
+        if (edr.Flush() != EDR_OK)
+            std::print(stderr, "[WARN] детекты не отправлены\n");
 
         agent.PrintSummary();
     } catch (const std::exception& error) {
