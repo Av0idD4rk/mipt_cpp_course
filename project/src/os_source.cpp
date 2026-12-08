@@ -4,6 +4,7 @@
 #include <exception>
 #include <print>
 #include <stdexcept>
+#include <utility>
 
 #include "os_handle.h"
 
@@ -39,7 +40,7 @@ void OsSource::Trampoline(const os_event* ev, void* ctx) noexcept {
             parts.fields.push_back(Field{.key = ev->fields[i].key, .value = ev->fields[i].value});
         }
 
-        const Event event(parts);
+        const Event event(std::move(parts));
         handler->HandleEvent(event);
 
     } catch (const std::exception& error) {

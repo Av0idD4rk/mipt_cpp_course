@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "copy_stats.h"
+
 namespace nano_edr {
 
 void RuleEngine::AddRule(std::unique_ptr<IRule> rule) {
@@ -13,14 +15,17 @@ void RuleEngine::Subscribe(AlertSink sink) {
 }
 
 Detection RuleEngine::MakeDetection(const IRule& rule, const Event& event) const {
-    return Detection{
-        .rule = rule.id(),
-        .severity = rule.severity(),
-        .ts = event.ts(),
-        .pid = event.pid(),
-        .chain = model_ ? model_->DescribeChain(event.pid()) : std::string{},
-        .actions = rule.actions()
-    };
+    Detection detection;
+    detection.rule = rule.id();
+    detection.severity = rule.severity();
+    detection.ts = event.ts();
+    detection.pid = event.pid();
+    if (model_)
+        detection.chain = model_->DescribeChain(event.pid());
+    detection.actions = rule.actions();
+    detection.evidence.push_back(std::make_unique<Event>(event));
+    ++copy_stats().evidence_copied;
+    return detection;
 }
 
 std::size_t RuleEngine::ProcessEvent(

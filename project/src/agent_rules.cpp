@@ -34,6 +34,8 @@ RuleEngine BuildAgentRules(const EntityModel* model) {
     }
     script_host->AddCondition(std::move(temp));
     script_host->AddAction("kill_process");
+    script_host->AddAction("quarantine_source");
+    script_host->AddAction("delete_dropped");
     engine.AddRule(std::move(script_host));
 
     auto lolbin = std::make_unique<MatchRule>(
@@ -95,7 +97,7 @@ RuleEngine BuildAgentRules(const EntityModel* model) {
         }
     }
     autostart->AddCondition(std::move(startup));
-    autostart->AddAction("quarantine_file");
+    autostart->AddAction("delete_evidence");
     engine.AddRule(std::move(autostart));
 
     auto ransom = std::make_unique<MatchRule>(
@@ -110,7 +112,8 @@ RuleEngine BuildAgentRules(const EntityModel* model) {
     paths->Add(std::make_unique<FieldEndsWith>("path", ".locked"));
     paths->Add(std::make_unique<FieldEndsWith>("to", ".locked"));
     ransom->AddCondition(std::move(paths));
-    ransom->AddAction("quarantine_file");
+    ransom->AddAction("kill_process");
+    ransom->AddAction("quarantine_image");
     engine.AddRule(std::move(ransom));
 
     auto beacon = std::make_unique<SequenceRule>(
@@ -154,7 +157,7 @@ RuleEngine BuildAgentRules(const EntityModel* model) {
                     FieldContains("to", R"(\Documents\)"),
                     FieldContains("to", R"(\Desktop\)")))));
     mass_write->AddAction("kill_process");
-    mass_write->AddAction("quarantine_file");
+    mass_write->AddAction("quarantine_image");
     engine.AddRule(std::move(mass_write));
 
     auto shell = MakeRule<SequenceRule>(
@@ -184,7 +187,8 @@ RuleEngine BuildAgentRules(const EntityModel* model) {
                    source->writer_pid != event.pid();
         });
     dropped->AddAction("kill_process");
-    dropped->AddAction("quarantine_file");
+    dropped->AddAction("quarantine_source");
+    dropped->AddAction("delete_dropped");
     engine.AddRule(std::move(dropped));
 
     return engine;

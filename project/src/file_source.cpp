@@ -4,6 +4,7 @@
 #include <exception>
 #include <print>
 #include <stdexcept>
+#include <utility>
 
 #include "parse.h"
 
@@ -31,7 +32,7 @@ void FileSource::Run(IEventHandler* handler) {
                 continue;
             }
 
-            Event event(parts);
+            Event event(std::move(parts));
             handler->HandleEvent(event);
         } catch (const std::exception& error) {
             handler->OnBroken();

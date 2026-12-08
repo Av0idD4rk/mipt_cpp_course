@@ -44,6 +44,15 @@ class RingBuffer {
         }
     }
 
+    void PushBack(T&& value) {
+        data_[(head_ + size_) % N] = std::move(value);
+        if (full()) {
+            head_ = (head_ + 1) % N;
+        } else {
+            ++size_;
+        }
+    }
+
     void Clear() {
         for (std::size_t i = 0; i < size_; ++i) {
             T empty{};

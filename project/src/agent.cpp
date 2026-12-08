@@ -22,16 +22,26 @@ void Agent::Subscribe(AlertSink sink) {
         DedupSink(std::move(all), dedup_period_ms_, &suppressed_));
 }
 
+void Agent::EnableResponse(OsHandle* os, bool dry_run,
+                           const std::string& quarantine_dir) {
+    planner_ = std::make_unique<ResponsePlanner>(&model_, quarantine_dir);
+    responder_ = std::make_unique<Responder>(os, dry_run);
+    rule_engine_.Subscribe([this](const Detection& detection) {
+        responder_->Execute(planner_->Plan(detection));
+    });
+}
+
 void Agent::HandleEvent(const Event& event) {
     model_.Observe(event);
     context_printed_ = false;
-    rule_engine_.ProcessEvent(event, nullptr);
+    if (!responder_ || !responder_->Recognize(event))
+        rule_engine_.ProcessEvent(event, nullptr);
 
-    window_.PushBack(WindowEntry{
-        .ts = event.ts(),
-        .type = event.type(),
-        .pid = event.pid()
-    });
+    WindowEntry entry;
+    entry.ts = event.ts();
+    entry.type = event.type();
+    entry.pid = event.pid();
+    window_.PushBack(std::move(entry));
 
     ++events_;
     ++events_by_type_[event.type()];
@@ -77,6 +87,16 @@ void Agent::PrintSummary() const {
     if (suppressed_ != 0) {
         std::print("[STAT] подавлено дубликатов {} (срок {} мс)\n",
                    suppressed_, dedup_period_ms_);
+    }
+
+    if (responder_) {
+        const auto& stats = responder_->stats();
+        std::print("[STAT] действий запланировано {}, повторов отброшено {}\n",
+                   stats.planned, stats.skipped_repeat);
+        std::print("[STAT] завершено процессов {}, изолировано файлов {}, удалено файлов {}\n",
+                   stats.killed, stats.quarantined, stats.deleted);
+        if (stats.own_events != 0)
+            std::print("[STAT] своих событий {}\n", stats.own_events);
     }
 
     std::print("Правила, детектов:\n");
