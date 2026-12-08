@@ -1,9 +1,12 @@
 #ifndef NANO_EDR_AGENT_AGENT_H
 #define NANO_EDR_AGENT_AGENT_H
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <string>
 
+#include "alert_sink.h"
+#include "entity_model.h"
 #include "event.h"
 #include "event_source.h"
 #include "ring_buffer.h"
@@ -21,7 +24,8 @@ class Agent : public IEventHandler {
  public:
     static constexpr std::size_t kWindowCapacity = 256;
 
-    explicit Agent(bool quiet);
+    Agent(bool quiet, uint64_t dedup_period_ms);
+    void Subscribe(AlertSink sink);
     void HandleEvent(const Event& event) override;
     void PrintSummary() const;
     void OnSkipped() override;
@@ -29,11 +33,15 @@ class Agent : public IEventHandler {
     void OnTick() override;
 
  private:
-    void PrintContext() const;
+    void PrintContextOnce();
 
     RingBuffer<WindowEntry, kWindowCapacity> window_;
+    EntityModel model_;
     RuleEngine rule_engine_;
     bool quiet_;
+    bool context_printed_ = false;
+    uint64_t dedup_period_ms_ = 0;
+    std::size_t suppressed_ = 0;
     std::size_t events_ = 0;
     std::map<std::string, std::size_t> events_by_type_;
     std::size_t skipped_ = 0;

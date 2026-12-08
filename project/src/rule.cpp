@@ -35,6 +35,18 @@ void SequenceRule::SetSecond(std::unique_ptr<ICondition> condition) {
     second_ = std::move(condition);
 }
 
+bool SequenceRule::Linked(const Pending& first, const Event& second) const {
+    if (child_of_prev_) {
+        if (!model_)
+            return false;
+
+        const ProcessRecord* process = model_->FindProcess(second.pid());
+        return process && process->ppid == first.pid;
+    }
+
+    return !same_pid_ || first.pid == second.pid();
+}
+
 bool SequenceRule::Check(const Event& event) {
     if (!first_ || !second_)
         return false;
@@ -51,7 +63,7 @@ bool SequenceRule::Check(const Event& event) {
 
     if (second_->Matches(event)) {
         for (auto it = pending_.begin(); it != pending_.end(); ++it) {
-            if (!same_pid_ || it->pid == event.pid()) {
+            if (Linked(*it, event)) {
                 pending_.erase(it);
                 CountHit();
                 return true;
@@ -67,6 +79,18 @@ bool SequenceRule::Check(const Event& event) {
     }
 
     return false;
+}
+
+LambdaRule::LambdaRule(const std::string& id, const Severity severity,
+                       Predicate predicate)
+    : RuleBase(id, severity), predicate_(std::move(predicate)) {}
+
+bool LambdaRule::Check(const Event& event) {
+    if (!predicate_ || !predicate_(event))
+        return false;
+
+    CountHit();
+    return true;
 }
 
 }  // namespace nano_edr
