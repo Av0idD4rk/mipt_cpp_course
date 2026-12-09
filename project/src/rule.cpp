@@ -1,6 +1,8 @@
 #include "rule.h"
 
+#include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace nano_edr {
 
@@ -17,10 +19,11 @@ void MatchRule::AddCondition(std::unique_ptr<ICondition> condition) {
 }
 
 bool MatchRule::Check(const Event& event) {
-    for (const auto& condition : conditions_) {
-        if (!condition->Matches(event))
-            return false;
-    }
+    if (!std::ranges::all_of(conditions_, [&event](const auto& condition) {
+            return condition->Matches(event);
+        }))
+        return false;
+
     CountHit();
     return true;
 }
@@ -53,21 +56,19 @@ bool SequenceRule::Check(const Event& event) {
 
     const auto now = event.ts().ms;
 
-    for (auto it = pending_.begin(); it != pending_.end();) {
-        if (now - it->ts_ms > window_ms_) {
-            it = pending_.erase(it);
-        } else {
-            ++it;
-        }
-    }
+    std::erase_if(pending_, [this, now](const Pending& pending) {
+        return now - pending.ts_ms > window_ms_;
+    });
 
     if (second_->Matches(event)) {
-        for (auto it = pending_.begin(); it != pending_.end(); ++it) {
-            if (Linked(*it, event)) {
-                pending_.erase(it);
-                CountHit();
-                return true;
-            }
+        const auto found = std::ranges::find_if(
+            pending_, [this, &event](const Pending& pending) {
+                return Linked(pending, event);
+            });
+        if (found != pending_.end()) {
+            pending_.erase(found);
+            CountHit();
+            return true;
         }
     }
 

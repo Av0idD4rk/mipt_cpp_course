@@ -3,11 +3,31 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
-#include <vector>
+#include <unordered_map>
 
 #include "alert_sink.h"
 #include "detection.h"
+
+namespace nano_edr {
+
+struct DedupKey {
+    std::string rule{};
+    std::string pid{};
+
+    bool operator==(const DedupKey& other) const = default;
+};
+
+}
+
+template <>
+struct std::hash<nano_edr::DedupKey> {
+    std::size_t operator()(const nano_edr::DedupKey& key) const noexcept {
+        return std::hash<std::string>{}(key.rule) ^
+               (std::hash<std::string>{}(key.pid) << 1);
+    }
+};
 
 namespace nano_edr {
 
@@ -18,16 +38,10 @@ class DedupSink {
     void operator()(const Detection& detection);
 
  private:
-    struct Record {
-        std::string rule;
-        std::string pid;
-        uint64_t ts_ms = 0;
-    };
-
     AlertSink inner_;
     uint64_t period_ms_ = 0;
     std::size_t* suppressed_ = nullptr;
-    std::vector<Record> records_;
+    std::unordered_map<DedupKey, uint64_t> first_seen_{};
 };
 
 }

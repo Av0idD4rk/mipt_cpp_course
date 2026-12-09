@@ -109,18 +109,10 @@ void Responder::Execute(const ResponsePlan& plan) {
     for (const auto& action : plan.actions()) {
         ++stats_.planned;
 
-        bool repeat = false;
-        for (const auto& target : done_) {
-            if (target == action.target()) {
-                repeat = true;
-                break;
-            }
-        }
-        if (repeat) {
+        if (!done_.insert(action.target()).second) {
             ++stats_.skipped_repeat;
             continue;
         }
-        done_.push_back(action.target());
 
         if (dry_run_ || !os_) {
             std::print("[PLAN] {}\n", ToString(action));

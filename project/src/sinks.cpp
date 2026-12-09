@@ -52,27 +52,16 @@ void DedupSink::operator()(const Detection& detection) {
         return;
     }
 
-    for (auto& record : records_) {
-        if (record.rule != detection.rule || record.pid != detection.pid)
-            continue;
-
-        if (detection.ts.ms >= record.ts_ms &&
-            detection.ts.ms - record.ts_ms <= period_ms_) {
-            if (suppressed_)
-                ++*suppressed_;
-            return;
-        }
-
-        record.ts_ms = detection.ts.ms;
-        inner_(detection);
+    const DedupKey key{detection.rule, detection.pid};
+    const auto found = first_seen_.find(key);
+    if (found != first_seen_.end() && detection.ts.ms >= found->second &&
+        detection.ts.ms - found->second <= period_ms_) {
+        if (suppressed_)
+            ++*suppressed_;
         return;
     }
 
-    records_.push_back(Record{
-        .rule = detection.rule,
-        .pid = detection.pid,
-        .ts_ms = detection.ts.ms
-    });
+    first_seen_[key] = detection.ts.ms;
     inner_(detection);
 }
 
